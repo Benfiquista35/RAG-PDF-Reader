@@ -1,4 +1,5 @@
 from pathlib import Path
+from sentence_transformers import SentenceTransformer
 
 import pymupdf
 
@@ -8,6 +9,9 @@ CAMINHO_PDF = "documentos/materia.pdf"
 TAMANHO_CHUNK = 200 ## Tamanho de cada chunk
 OVERLAP = 40 ## Sobreposição entre chunks
 
+MODELO_EMBEDDING = "paraphrase-multilingual-MiniLM-L12-v2" # Modelo de embedding para gerar vetores de representação do texto
+
+TOP_K = 3 ## Número de resultados mais similares a retornar                                                                                     
 
 def extrair_paginas_pdf(caminho: str) -> list[dict]:
     """
@@ -107,6 +111,8 @@ def criar_chunks_paginas(
 
 
 def main():
+    print("A extrair o texto do PDF...")
+
     paginas = extrair_paginas_pdf(
         CAMINHO_PDF
     )
@@ -125,36 +131,139 @@ def main():
         f"Total de chunks: {len(chunks)}"
     )
 
-    for chunk in chunks:
-        quantidade_palavras = len(
-            chunk["texto"].split()
+    print(
+        "\nA carregar o modelo de embeddings..."
+    )
+
+    modelo = SentenceTransformer(
+        MODELO_EMBEDDING
+    )
+
+    print("A criar os embeddings...")
+
+    embeddings = criar_embeddings(
+        chunks=chunks,
+        modelo=modelo,
+    )
+
+    print("\nRetriever preparado.")
+    print("Escreve 'sair' para terminar.")
+
+    while True:
+        pergunta = input(
+            "\nPergunta: "
+        ).strip()
+
+        if pergunta.lower() == "sair":
+            print("Programa terminado.")
+            break
+
+        if not pergunta:
+            print(
+                "Escreve uma pergunta válida."
+            )
+            continue
+
+        resultados = pesquisar(
+            pergunta=pergunta,
+            chunks=chunks,
+            embeddings=embeddings,
+            modelo=modelo,
+            top_k=TOP_K,
         )
 
         print(
-            f"\n========== CHUNK {chunk['id']} =========="
+            "\n--- CHUNKS RECUPERADOS ---"
         )
 
-        print(
-            f"Fonte: {chunk['fonte']}"
+        for posicao, resultado in enumerate(
+            resultados,
+            start=1,
+        ):
+            chunk = resultado["chunk"]
+            pontuacao = resultado["pontuacao"]
+
+            print(
+                f"\nResultado {posicao}"
+            )
+
+            print(
+                f"Pontuação: {pontuacao:.3f}"
+            )
+
+            print(
+                f"Fonte: {chunk['fonte']}"
+            )
+
+            print(
+                f"Página: {chunk['pagina']}"
+            )
+
+            print(
+                f"Chunk: {chunk['chunk_pagina']}"
+            )
+
+            print("\nTexto:")
+
+            print(chunk["texto"])
+
+def criar_embeddings(
+    chunks: list[dict],
+    modelo: SentenceTransformer,
+):
+    """
+    Cria um embedding para cada chunk.
+    """
+    textos = [
+        chunk["texto"]
+        for chunk in chunks
+    ]
+
+    return modelo.encode(
+        textos,
+        normalize_embeddings=True,
+        show_progress_bar=True,
+    )
+
+def pesquisar(
+    pergunta: str,
+    chunks: list[dict],
+    embeddings,
+    modelo: SentenceTransformer,
+    top_k: int = 3,
+) -> list[dict]:
+    """
+    Encontra os chunks mais semelhantes à pergunta.
+    """
+    embedding_pergunta = modelo.encode(
+        pergunta,
+        normalize_embeddings=True,
+    )
+
+    pontuacoes = embeddings @ embedding_pergunta
+
+    quantidade = min(
+        top_k,
+        len(chunks),
+    )
+
+    melhores_indices = (
+        pontuacoes.argsort()[::-1][:quantidade]
+    )
+
+    resultados = []
+
+    for indice in melhores_indices:
+        resultados.append(
+            {
+                "chunk": chunks[indice],
+                "pontuacao": float(
+                    pontuacoes[indice]
+                ),
+            }
         )
 
-        print(
-            f"Página: {chunk['pagina']}"
-        )
-
-        print(
-            f"Chunk da página: "
-            f"{chunk['chunk_pagina']}"
-        )
-
-        print(
-            f"Palavras: {quantidade_palavras}"
-        )
-
-        print("\nTexto:")
-
-        print(chunk["texto"])
-
+    return resultados
 
 if __name__ == "__main__":
     main()
