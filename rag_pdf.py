@@ -43,13 +43,14 @@ def extrair_paginas_pdf(caminho: str) -> list[dict]:
 
 def criar_chunks_paginas(
     paginas: list[dict],
-    tamanho_chunk: int = 200,
-    overlap: int = 40,
+    tamanho_chunk: int = 200,# definimos o tamanho de cada chunk
+    overlap: int = 40, # definimos a sobreposição entre chunks(overlap)
 ) -> list[dict]:
     """
     Divide o texto de cada página em chunks,
     mantendo a fonte e o número da página.
     """
+    #handle em erros 
     if tamanho_chunk <= 0:
         raise ValueError(
             "O tamanho do chunk deve ser positivo."
@@ -67,9 +68,9 @@ def criar_chunks_paginas(
         )
 
     chunks = []
-    passo = tamanho_chunk - overlap
-
-    for pagina in paginas:
+    passo = tamanho_chunk - overlap # passo é o tamanho do chunk menos a sobreposição
+    # este bloco vai ser responsavel por enumerar e organizar todos os chunks
+    for pagina in paginas: 
         palavras = pagina["texto"].split()
         numero_chunk_pagina = 1
 
